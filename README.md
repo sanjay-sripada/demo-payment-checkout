@@ -86,7 +86,7 @@ All payment methods are **live in the demo** (mock bank). **UPI** uses MPIN; eve
 
 Public checkout responses include `shippingSummary` (masked) instead of full street address. Idempotency keys are bound to a **request fingerprint** (instrument + checkout); reusing a key with a different card or VPA returns `409`.
 
-See [DESIGN.md](DESIGN.md) for architecture and security notes.
+See **[DESIGN.md](DESIGN.md)** for full system design (boundaries, state machine, idempotency, concurrency, AI intelligence, code map). Use that doc for interviews or reviews; this README stays the runbook.
 
 ## Project layout
 
