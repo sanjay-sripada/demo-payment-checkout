@@ -1,2 +1,82 @@
-# demo-payment-checkout
-demo
+# Demo Payment Checkout (AI Pay)
+
+A mock e-commerce checkout using **AI Pay** as the payment layer—demonstrating payment lifecycle design, merchant vs mock-bank boundaries, and security handling for card (OTP) and UPI (MPIN) flows.
+
+**Synthetic credentials only.** Do not enter real card or banking details.
+
+## Overview
+
+- Fixed demo cart: **3 items**, total **₹2,499** (amount owned by the backend)
+  - Essential Fleece Hoodie · City Runner Sneakers · Performance Socks (3-pack)
+- Payment methods: **Card** and **UPI**
+- Mock bank issues OTP / verifies MPIN and balance
+- In-memory stores only (no external database or payment provider)
+
+## Prerequisites
+
+- Node.js 20+
+
+## Install
+
+```bash
+npm install
+```
+
+## Run
+
+In two terminals:
+
+```bash
+npm run dev:server
+```
+
+```bash
+npm run dev:web
+```
+
+Open [http://localhost:5173](http://localhost:5173). The Vite dev server proxies `/api` to the merchant API on port `3001`.
+
+## Test
+
+```bash
+npm test
+```
+
+## Demo credentials
+
+All payment methods are **live in the demo** (mock bank). **UPI** uses MPIN; everything else uses a **6-digit OTP** from the demo inbox.
+
+| Method | Test input |
+|--------|------------|
+| Card success | `4111111111111111`, `12/30`, CVV `123` + inbox OTP |
+| Card insufficient funds | `4000000000000002` |
+| UPI success | `demo@upi`, MPIN `1234` |
+| UPI insufficient funds | `broke@upi`, MPIN `1234` |
+| Wallet | Mobile `9876543210` + inbox OTP |
+| Net banking | HDFC or ICICI + inbox OTP |
+| EMI | 6 or 12 months + inbox OTP |
+| Pay later | Simpl or LazyPay + inbox OTP |
+| Amazon Pay | `demo@amazon.com` + inbox OTP |
+| Apple Pay | `iphone-demo` + inbox OTP |
+| PayPal | `demo@paypal.com` + inbox OTP |
+
+## API (merchant)
+
+- `POST /api/checkouts`
+- `GET /api/checkouts/:id`
+- `PUT /api/checkouts/:id/shipping` — required before payment
+- `POST /api/payments` (requires `Idempotency-Key` header)
+- `POST /api/payments/:id/confirm`
+- `GET /api/payments/:id`
+- `GET /api/demo/inbox?paymentId=` — **demo only**, simulates SMS OTP delivery
+
+See [DESIGN.md](DESIGN.md) for architecture and security notes.
+
+## Project layout
+
+- `web/` — React checkout UI
+- `server/src/merchant-api/` — Express routes
+- `server/src/payments/` — orchestration and state machine
+- `server/src/mock-bank/` — mock authentication
+- `server/src/shared/` — types, validation, masking, redaction
+- `server/tests/` — backend tests
