@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="AI Pay">
+  <defs>
+    <linearGradient id="ai-pay-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5" />
+      <stop offset="100%" stop-color="#7c3aed" />
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="9" fill="url(#ai-pay-grad)" />
+  <text
+    x="16"
+    y="20.5"
+    text-anchor="middle"
+    fill="#ffffff"
+    font-family="system-ui, -apple-system, Segoe UI, sans-serif"
+    font-size="11.5"
+    font-weight="700"
+    letter-spacing="-0.04em"
+  >
+    AI
+  </text>
+  <path
+    d="M23.5 7.5l0.6 1.7 1.7 0.6-1.7 0.6-0.6 1.7-0.6-1.7-1.7-0.6 1.7-0.6z"
+    fill="#fbbf24"
+    opacity="0.95"
+  />
+</svg>
