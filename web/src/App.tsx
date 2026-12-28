@@ -117,7 +117,8 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
-    if (step === "challenge") setAssistantOpen(true);
+    if (step === "pay") setAssistantOpen(true);
+    if (step === "challenge" || step === "result") setAssistantOpen(false);
   }, [step]);
 
   const refreshOtp = useCallback(async (paymentId: string) => {
@@ -286,7 +287,7 @@ export function App() {
               <span className="assistant-icon-sparkle" aria-hidden>
                 ✦
               </span>
-              {step === "challenge" && !assistantOpen && (
+              {step === "pay" && !assistantOpen && (
                 <span className="assistant-icon-dot" aria-hidden />
               )}
             </button>
