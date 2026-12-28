@@ -321,6 +321,19 @@ export function App() {
             </section>
           )}
 
+          {step === "cart" && !checkout && (
+            <section className="panel" aria-labelledby="load-error-heading">
+              <div className="panel-header">
+                <h2 id="load-error-heading">Checkout unavailable</h2>
+                <p>We could not start this order. Check that the API is running, then try again.</p>
+              </div>
+              {error && <CheckoutError title="Couldn't load checkout" message={error} />}
+              <button type="button" className="btn btn-primary" onClick={() => void loadCheckout()}>
+                Retry
+              </button>
+            </section>
+          )}
+
           {step === "cart" && checkout && (
             <section className="panel" aria-labelledby="review-heading">
               <div className="panel-header">
@@ -488,6 +501,18 @@ export function App() {
 
           {step === "challenge" && payment && (
             <section className="panel" aria-labelledby="auth-heading">
+              <button
+                type="button"
+                className="back-link"
+                onClick={() => {
+                  setError(null);
+                  setOtp("");
+                  setMpin("");
+                  setStep("pay");
+                }}
+              >
+                ← Change payment method
+              </button>
               <div className="panel-header">
                 <h2 id="auth-heading">Verify with AI Pay</h2>
                 <p>
@@ -511,7 +536,7 @@ export function App() {
                     <IconSms />
                     Demo SMS inbox
                   </div>
-                  <p className="hint" style={{ margin: 0, fontSize: "0.8125rem", color: "var(--text-muted)" }}>
+                  <p className="hint" style={{ margin: 0, fontSize: "0.8125rem" }}>
                     Simulates OTP delivery — not for production use.
                   </p>
                   <span className="otp-code">{demoOtp}</span>

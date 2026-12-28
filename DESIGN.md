@@ -47,7 +47,9 @@ CREATED → CHALLENGE_PENDING → SUCCESS | FAILED | EXPIRED
 - **Confirm**: only while `CHALLENGE_PENDING`; mock bank verifies OTP/MPIN, then checks balance.
 - **Expired**: lazy check on confirm (and on read) if past `challengeExpiresAt`.
 - **Lockout**: three failed auth attempts → `FAILED` with `LOCKED`.
-- **Idempotency**: duplicate `POST /api/payments` with same `Idempotency-Key` returns the same payment. Successful confirm is replay-safe (returns original success).
+- **Idempotency**: duplicate `POST /api/payments` with same `Idempotency-Key` returns the same payment only when checkout and method match; reuse across a different checkout or method is rejected.
+- **One active payment per checkout**: a new initiate cancels any in-flight challenge. Confirm is rejected if the checkout is already paid, so a second payment cannot debit the mock bank.
+- Successful confirm is replay-safe (returns original success).
 
 ## Card flow
 

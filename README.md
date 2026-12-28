@@ -8,7 +8,7 @@ A mock e-commerce checkout using **AI Pay** as the payment layer—demonstrating
 
 - Fixed demo cart: **3 items**, total **₹2,499** (amount owned by the backend)
   - Essential Fleece Hoodie · City Runner Sneakers · Performance Socks (3-pack)
-- Payment methods: **Card** and **UPI**
+- Payment methods: **UPI, cards, wallet, net banking, EMI, pay later, Amazon Pay, Apple Pay, PayPal**
 - Mock bank issues OTP / verifies MPIN and balance
 - In-memory stores only (no external database or payment provider)
 

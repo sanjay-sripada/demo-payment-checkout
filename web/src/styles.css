@@ -761,11 +761,12 @@ input {
 }
 
 .sms-inbox {
-  background: linear-gradient(180deg, var(--success-soft) 0%, #fff 100%);
-  border: 1px solid #a7f3d0;
+  background: var(--success-soft);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, var(--border));
   border-radius: var(--radius-sm);
   padding: 1rem 1.1rem;
   margin: 1rem 0 1.25rem;
+  color: var(--text);
 }
 
 .sms-inbox-header {
@@ -775,6 +776,11 @@ input {
   margin-bottom: 0.35rem;
   font-weight: 700;
   font-size: 0.9rem;
+  color: var(--text);
+}
+
+.sms-inbox .hint {
+  color: var(--text-muted);
 }
 
 .sms-inbox .otp-code {
@@ -785,6 +791,10 @@ input {
   letter-spacing: 0.25em;
   color: var(--success);
   font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .sms-inbox .otp-code {
+  color: #6ee7b7;
 }
 
 .attempts-badge {

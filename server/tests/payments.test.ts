@@ -234,6 +234,62 @@ describe("payment API", () => {
     expect(redacted.checkoutId).toBe("abc");
   });
 
+  it("rejects idempotency key reuse for a different checkout", async () => {
+    const firstId = await checkoutReadyForPayment();
+    const secondId = await checkoutReadyForPayment();
+    const first = await request(app)
+      .post("/api/payments")
+      .set("Idempotency-Key", "shared-idem-key")
+      .send({ checkoutId: firstId, method: "UPI", upi: { vpa: "demo@upi" } });
+    expect(first.status).toBe(201);
+    const second = await request(app)
+      .post("/api/payments")
+      .set("Idempotency-Key", "shared-idem-key")
+      .send({ checkoutId: secondId, method: "UPI", upi: { vpa: "demo@upi" } });
+    expect(second.status).toBe(409);
+  });
+
+  it("cancels the previous challenge when paying again on the same checkout", async () => {
+    const id = await checkoutReadyForPayment();
+    const first = await request(app)
+      .post("/api/payments")
+      .set("Idempotency-Key", "replace-pay-1")
+      .send({ checkoutId: id, method: "UPI", upi: { vpa: "demo@upi" } });
+    const second = await request(app)
+      .post("/api/payments")
+      .set("Idempotency-Key", "replace-pay-2")
+      .send({
+        checkoutId: id,
+        method: "CARD",
+        card: { pan: "4111111111111111", expiryMonth: "12", expiryYear: "30", cvv: "123" },
+      });
+    expect(second.status).toBe(201);
+    const stale = await request(app).get(`/api/payments/${first.body.payment.id}`);
+    expect(stale.body.payment.status).toBe("FAILED");
+    const confirmStale = await request(app)
+      .post(`/api/payments/${first.body.payment.id}/confirm`)
+      .send({ mpin: "1234" });
+    expect(confirmStale.status).toBe(409);
+  });
+
+  it("rejects confirming a second payment after the checkout is paid", async () => {
+    const id = await checkoutReadyForPayment();
+    const first = await request(app)
+      .post("/api/payments")
+      .set("Idempotency-Key", "paid-once-1")
+      .send({ checkoutId: id, method: "UPI", upi: { vpa: "demo@upi" } });
+    const paid = await request(app)
+      .post(`/api/payments/${first.body.payment.id}/confirm`)
+      .send({ mpin: "1234" });
+    expect(paid.body.payment.status).toBe("SUCCESS");
+
+    const second = await request(app)
+      .post("/api/payments")
+      .set("Idempotency-Key", "paid-once-2")
+      .send({ checkoutId: id, method: "UPI", upi: { vpa: "demo@upi" } });
+    expect(second.status).toBe(409);
+  });
+
   it("does not return pan in payment response", async () => {
     const id = await checkoutReadyForPayment();
     const init = await request(app)

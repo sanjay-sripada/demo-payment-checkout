@@ -166,6 +166,14 @@ export class MockBankStore {
       c.expiresAt = new Date(Date.now() - 1000);
     }
   }
+
+  invalidateChallenge(challengeId: string): void {
+    const c = this.challenges.get(challengeId);
+    if (c) {
+      c.locked = true;
+      c.otp = null;
+    }
+  }
 }
 
 export class MockBankError extends Error {

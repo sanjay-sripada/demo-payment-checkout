@@ -24,11 +24,13 @@ import { MockBankError, mockBankStore } from "../mock-bank/store.js";
 import { merchantStore } from "./store.js";
 
 const confirmingLocks = new Set<string>();
+const checkoutConfirmLocks = new Set<string>();
 
 export function resetAllStores(): void {
   merchantStore.reset();
   mockBankStore.reset();
   confirmingLocks.clear();
+  checkoutConfirmLocks.clear();
 }
 
 export function createCheckout(): CheckoutRecord {
@@ -125,6 +127,37 @@ function refreshExpiry(p: PaymentRecord): void {
   }
 }
 
+function findActivePayment(checkoutId: string): PaymentRecord | null {
+  for (const payment of merchantStore.payments.values()) {
+    if (payment.checkoutId !== checkoutId) continue;
+    refreshExpiry(payment);
+    if (payment.status === "CREATED" || payment.status === "CHALLENGE_PENDING") {
+      return payment;
+    }
+  }
+  return null;
+}
+
+function cancelPayment(payment: PaymentRecord): void {
+  if (payment.challengeId) {
+    mockBankStore.invalidateChallenge(payment.challengeId);
+  }
+  payment.status = "FAILED";
+  payment.failureCode = "ALREADY_FINALIZED";
+  payment.updatedAt = new Date().toISOString();
+  merchantStore.payments.set(payment.id, payment);
+}
+
+function cancelSiblingPayments(checkoutId: string, keepPaymentId: string): void {
+  for (const payment of merchantStore.payments.values()) {
+    if (payment.checkoutId !== checkoutId || payment.id === keepPaymentId) continue;
+    refreshExpiry(payment);
+    if (payment.status === "CREATED" || payment.status === "CHALLENGE_PENDING") {
+      cancelPayment(payment);
+    }
+  }
+}
+
 export function initiatePayment(params: {
   checkoutId: string;
   instrument: InitiateInstrument;
@@ -135,6 +168,17 @@ export function initiatePayment(params: {
     const existing = merchantStore.payments.get(existingId);
     if (existing) {
       refreshExpiry(existing);
+      if (
+        existing.checkoutId !== params.checkoutId ||
+        existing.method !== params.instrument.method
+      ) {
+        return {
+          ok: false as const,
+          status: 409,
+          code: "INVALID_REQUEST" as FailureCode,
+          message: "Idempotency-Key was already used for a different payment",
+        };
+      }
       return { ok: true as const, payment: publicPayment(existing) };
     }
   }
@@ -169,6 +213,11 @@ export function initiatePayment(params: {
       code: "INVALID_INSTRUMENT" as FailureCode,
       message: validationError,
     };
+  }
+
+  const active = findActivePayment(checkout.id);
+  if (active) {
+    cancelPayment(active);
   }
 
   const paymentId = uuidv4();
@@ -243,7 +292,19 @@ export function confirmPayment(params: {
     };
   }
 
-  if (confirmingLocks.has(params.paymentId)) {
+  const checkout = merchantStore.checkouts.get(payment.checkoutId);
+  if (checkout?.status === "PAID") {
+    cancelPayment(payment);
+    return {
+      ok: false as const,
+      status: 409,
+      code: "ALREADY_FINALIZED" as FailureCode,
+      message: "Checkout already paid",
+      payment: publicPayment(payment),
+    };
+  }
+
+  if (confirmingLocks.has(params.paymentId) || checkoutConfirmLocks.has(payment.checkoutId)) {
     return {
       ok: false as const,
       status: 409,
@@ -252,6 +313,7 @@ export function confirmPayment(params: {
     };
   }
   confirmingLocks.add(params.paymentId);
+  checkoutConfirmLocks.add(payment.checkoutId);
   try {
     if (!payment.challengeId) {
       return {
@@ -304,12 +366,14 @@ export function confirmPayment(params: {
     payment.status = "SUCCESS";
     payment.failureCode = null;
     payment.orderId = `ORD-${payment.id.slice(0, 8).toUpperCase()}`;
-    const checkout = merchantStore.checkouts.get(payment.checkoutId);
-    if (checkout) checkout.status = "PAID";
+    const paidCheckout = merchantStore.checkouts.get(payment.checkoutId);
+    if (paidCheckout) paidCheckout.status = "PAID";
     merchantStore.payments.set(payment.id, payment);
+    cancelSiblingPayments(payment.checkoutId, payment.id);
     return { ok: true as const, payment: publicPayment(payment) };
   } finally {
     confirmingLocks.delete(params.paymentId);
+    checkoutConfirmLocks.delete(payment.checkoutId);
   }
 }
 
@@ -321,6 +385,10 @@ function genericAuthMessage(code: FailureCode | null): string {
 }
 
 export function getDemoInbox(paymentId: string) {
+  const payment = merchantStore.payments.get(paymentId);
+  if (!payment) return null;
+  refreshExpiry(payment);
+  if (payment.status !== "CHALLENGE_PENDING") return null;
   return mockBankStore.getOtpForDemo(paymentId);
 }
 
