@@ -4,6 +4,7 @@ import {
   confirmPayment,
   createCheckout,
   fetchDemoOtp,
+  fetchPayment,
   formatInr,
   initiateAiPayPayment,
   saveShippingAddress,
@@ -19,6 +20,8 @@ import {
   type PayFormState,
 } from "./PaymentMethodFields";
 import { AiPayAssistant } from "./AiPayAssistant";
+import { ChallengeTimer } from "./ChallengeTimer";
+import { useChallengeCountdown } from "./useChallengeCountdown";
 import { applyTheme, getInitialTheme, type ThemeMode } from "./theme";
 
 type Step = "loading" | "cart" | "address" | "pay" | "challenge" | "result";
@@ -206,6 +209,44 @@ export function App() {
     payment?.amountPaise ?? checkout?.amountPaise ?? 0;
   const totalLabel = formatInr(displayAmount);
 
+  const challengeExpiresAt =
+    step === "challenge" ? payment?.challenge?.expiresAt : undefined;
+  const challengeCountdown = useChallengeCountdown(challengeExpiresAt, step === "challenge");
+  const challengeExpiryHandled = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (step !== "challenge") challengeExpiryHandled.current = null;
+  }, [step]);
+
+  useEffect(() => {
+    if (step !== "challenge" || !payment?.id || !challengeCountdown.isExpired) return;
+    if (challengeExpiryHandled.current === payment.id) return;
+    challengeExpiryHandled.current = payment.id;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const updated = await fetchPayment(payment.id);
+        if (!cancelled) setPayment(updated);
+      } catch {
+        if (!cancelled) {
+          setPayment((prev) =>
+            prev && prev.id === payment.id
+              ? { ...prev, status: "EXPIRED", failureCode: "EXPIRED", challenge: null }
+              : prev,
+          );
+        }
+      }
+      if (!cancelled) {
+        setError(null);
+        setStep("result");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [step, payment?.id, challengeCountdown.isExpired]);
+
   const toggleTheme = () => {
     setTheme((t) => (t === "light" ? "dark" : "light"));
   };
@@ -227,9 +268,13 @@ export function App() {
             }
           : step === "challenge"
             ? {
-                label: busy ? "Verifying…" : "Confirm with AI Pay",
+                label: challengeCountdown.isExpired
+                  ? "Session expired"
+                  : busy
+                    ? "Verifying…"
+                    : "Confirm with AI Pay",
                 onClick: () => void onConfirm(),
-                disabled: busy,
+                disabled: busy || challengeCountdown.isExpired,
               }
             : step === "result"
               ? {
@@ -525,6 +570,13 @@ export function App() {
                     ? "Enter your demo MPIN to authorize this AI Pay UPI payment."
                     : "Enter the OTP from the demo inbox to authorize AI Pay."}
                 </p>
+                {payment.challenge?.expiresAt && (
+                  <ChallengeTimer
+                    label={challengeCountdown.label}
+                    isUrgent={challengeCountdown.isUrgent}
+                    isExpired={challengeCountdown.isExpired}
+                  />
+                )}
               </div>
 
               {error && (
@@ -624,6 +676,11 @@ export function App() {
               amount={displayAmount}
               step={step}
               primary={primary}
+              challengeTimeLabel={
+                step === "challenge" && !challengeCountdown.isExpired
+                  ? challengeCountdown.label
+                  : null
+              }
             />
           </aside>
         )}
@@ -709,11 +766,13 @@ function BraunOrderPanel({
   amount,
   step,
   primary,
+  challengeTimeLabel,
 }: {
   checkout: Checkout;
   amount: number;
   step: Step;
   primary: { label: string; onClick: () => void; disabled: boolean } | null;
+  challengeTimeLabel: string | null;
 }) {
   return (
     <section className="order-hero-card checkout-order-summary" aria-label="Order summary">
@@ -722,6 +781,11 @@ function BraunOrderPanel({
         {checkout.items.length} items · Free shipping
         {step === "challenge" ? " · Awaiting verification" : ""}
       </p>
+      {challengeTimeLabel && (
+        <p className="order-challenge-timer" aria-live="polite">
+          Time to verify: <strong>{challengeTimeLabel}</strong>
+        </p>
+      )}
       <ul className="summary-items-compact">
         {checkout.items.map((item) => (
           <li key={item.sku}>

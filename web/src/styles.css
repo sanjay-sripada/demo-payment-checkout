@@ -1457,6 +1457,52 @@ input {
   color: var(--text-subtle);
 }
 
+.challenge-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.challenge-timer-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--text);
+  letter-spacing: 0.04em;
+}
+
+.challenge-timer--urgent {
+  border-color: #d97706;
+  background: color-mix(in srgb, #d97706 12%, var(--surface-muted));
+}
+
+.challenge-timer--urgent .challenge-timer-value {
+  color: #d97706;
+}
+
+.challenge-timer--expired {
+  border-color: var(--border-strong);
+  color: var(--text-muted);
+}
+
+.order-challenge-timer {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.order-challenge-timer strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
 .site-footer {
   margin-top: 2rem;
   padding-top: 1rem;

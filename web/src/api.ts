@@ -93,6 +93,13 @@ async function parseJson<T>(res: Response): Promise<T> {
   return data as T;
 }
 
+export async function fetchPayment(paymentId: string): Promise<Payment> {
+  const data = await parseJson<{ payment: Payment }>(
+    await fetch(`/api/payments/${encodeURIComponent(paymentId)}`),
+  );
+  return data.payment;
+}
+
 export async function createCheckout(): Promise<Checkout> {
   const data = await parseJson<{ checkout: Checkout }>(
     await fetch("/api/checkouts", { method: "POST" }),
