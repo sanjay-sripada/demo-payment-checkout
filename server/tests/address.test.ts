@@ -32,7 +32,9 @@ describe("shipping address", () => {
     const id = create.body.checkout.id;
     const res = await request(app).put(`/api/checkouts/${id}/shipping`).send(validAddress);
     expect(res.status).toBe(200);
-    expect(res.body.checkout.shippingAddress.city).toBe("Bengaluru");
+    expect(res.body.checkout.shippingReady).toBe(true);
+    expect(res.body.checkout.shippingSummary?.city).toBe("Bengaluru");
+    expect(res.body.checkout.shippingAddress).toBeUndefined();
   });
 
   it("rejects payment without shipping address", async () => {

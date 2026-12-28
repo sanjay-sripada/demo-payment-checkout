@@ -9,8 +9,10 @@ import {
   saveShippingAddress,
   type Checkout,
   type Payment,
+  type PaymentIntelligence,
   type ShippingAddress,
 } from "./api";
+import { PaymentIntelligencePanel } from "./PaymentIntelligencePanel";
 import { productEmoji } from "./productVisuals";
 import { AI_PAY_METHODS, usesOtpChallenge, type CheckoutPayMethod } from "./paymentMethods";
 import {
@@ -63,6 +65,7 @@ export function App() {
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [method, setMethod] = useState<CheckoutPayMethod>("UPI");
   const [payment, setPayment] = useState<Payment | null>(null);
+  const [intelligence, setIntelligence] = useState<PaymentIntelligence | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [demoOtp, setDemoOtp] = useState<string | null>(null);
@@ -95,6 +98,7 @@ export function App() {
     setOtp("");
     setMpin("");
     setDemoOtp(null);
+    setIntelligence(null);
     setShipping({ ...DEMO_SHIPPING });
     setMethod("UPI");
     setAssistantOpen(false);
@@ -131,7 +135,7 @@ export function App() {
     setError(null);
     try {
       const updated = await saveShippingAddress(checkout.id, shipping);
-      setCheckout(updated);
+      setCheckout({ ...updated, shippingAddress: shipping, shippingReady: true });
       setStep("pay");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save address");
@@ -142,7 +146,7 @@ export function App() {
 
   const onPay = async () => {
     if (!checkout) return;
-    if (!checkout.shippingAddress) {
+    if (!checkout.shippingReady && !checkout.shippingAddress) {
       setError("Please add a delivery address first");
       setStep("address");
       return;
@@ -151,13 +155,14 @@ export function App() {
     setError(null);
     try {
       const idempotencyKey = newIdempotencyKey();
-      const p = await initiateAiPayPayment({
+      const { payment: p, intelligence: intel } = await initiateAiPayPayment({
         checkoutId: checkout.id,
         idempotencyKey,
         method,
         body: buildPaymentPayload(method, payForm),
       });
       setPayment(p);
+      setIntelligence(intel);
       if (p.status === "CHALLENGE_PENDING") {
         if (usesOtpChallenge(p.method)) await refreshOtp(p.id);
         setStep("challenge");
@@ -176,11 +181,12 @@ export function App() {
     setBusy(true);
     setError(null);
     try {
-      const updated = await confirmPayment(
+      const { payment: updated, intelligence: intel } = await confirmPayment(
         payment.id,
         payment.challenge?.type === "MPIN" ? { mpin } : { otp },
       );
       setPayment(updated);
+      setIntelligence(intel);
       setStep("result");
     } catch (e) {
       if (e instanceof ApiError) {
@@ -443,7 +449,7 @@ export function App() {
           {step === "pay" && checkout && (
             <>
               {error && <CheckoutError title="Payment couldn't start" message={error} />}
-              {checkout.shippingAddress && (
+              {(checkout.shippingAddress ?? checkout.shippingReady) && (
                 <section className="braun-card" aria-labelledby="billing-heading">
                   <div className="braun-card-head">
                     <h2 id="billing-heading">Billing &amp; delivery</h2>
@@ -451,7 +457,11 @@ export function App() {
                       Edit
                     </button>
                   </div>
-                  <BillingPreview address={checkout.shippingAddress} />
+                  {checkout.shippingAddress ? (
+                    <BillingPreview address={checkout.shippingAddress} />
+                  ) : checkout.shippingSummary ? (
+                    <BillingSummaryPreview summary={checkout.shippingSummary} />
+                  ) : null}
                 </section>
               )}
 
@@ -496,6 +506,7 @@ export function App() {
                   })}
                 </ul>
               </section>
+              <PaymentIntelligencePanel intelligence={intelligence} />
             </>
           )}
 
@@ -529,6 +540,8 @@ export function App() {
                   message={authErrorMessage(error, payment)}
                 />
               )}
+
+              <PaymentIntelligencePanel intelligence={intelligence} />
 
               {payment.challenge?.type === "OTP" && demoOtp && (
                 <div className="sms-inbox">
@@ -649,6 +662,22 @@ export function App() {
         </aside>
       )}
     </div>
+  );
+}
+
+function BillingSummaryPreview({
+  summary,
+}: {
+  summary: NonNullable<Checkout["shippingSummary"]>;
+}) {
+  return (
+    <address className="billing-preview">
+      <strong>{summary.fullName}</strong>
+      <span>
+        {summary.city}, {summary.state} {summary.pinCode}
+      </span>
+      <span>{summary.phoneMasked}</span>
+    </address>
   );
 }
 

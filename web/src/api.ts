@@ -8,14 +8,34 @@ export interface ShippingAddress {
   pinCode: string;
 }
 
+export interface ShippingSummary {
+  fullName: string;
+  city: string;
+  state: string;
+  pinCode: string;
+  phoneMasked: string;
+  hasLine2: boolean;
+}
+
 export interface Checkout {
   id: string;
   amountPaise: number;
   currency: string;
   items: { sku: string; name: string; quantity: number; unitPricePaise: number }[];
   status: string;
-  shippingAddress: ShippingAddress | null;
+  /** Filled client-side after save; public API returns summary only. */
+  shippingAddress?: ShippingAddress | null;
+  shippingReady?: boolean;
+  shippingSummary?: ShippingSummary | null;
 }
+
+export type PaymentIntelligence = {
+  riskLevel: "LOW" | "MEDIUM" | "ELEVATED";
+  signals: { code: string; message: string }[];
+  recommendedActions: string[];
+  explanation: string;
+  source: "deterministic" | "llm";
+};
 
 export async function saveShippingAddress(
   checkoutId: string,
@@ -93,8 +113,8 @@ export async function initiateAiPayPayment(params: {
   idempotencyKey: string;
   method: PaymentMethodId;
   body: Record<string, unknown>;
-}): Promise<Payment> {
-  const data = await parseJson<{ payment: Payment }>(
+}): Promise<{ payment: Payment; intelligence: PaymentIntelligence | null }> {
+  const data = await parseJson<{ payment: Payment; intelligence: PaymentIntelligence | null }>(
     await fetch("/api/payments", {
       method: "POST",
       headers: {
@@ -108,21 +128,21 @@ export async function initiateAiPayPayment(params: {
       }),
     }),
   );
-  return data.payment;
+  return { payment: data.payment, intelligence: data.intelligence ?? null };
 }
 
 export async function confirmPayment(
   paymentId: string,
   body: { otp?: string; mpin?: string },
-): Promise<Payment> {
-  const data = await parseJson<{ payment: Payment }>(
+): Promise<{ payment: Payment; intelligence: PaymentIntelligence | null }> {
+  const data = await parseJson<{ payment: Payment; intelligence: PaymentIntelligence | null }>(
     await fetch(`/api/payments/${paymentId}/confirm`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
   );
-  return data.payment;
+  return { payment: data.payment, intelligence: data.intelligence ?? null };
 }
 
 export async function fetchDemoOtp(paymentId: string): Promise<string | null> {

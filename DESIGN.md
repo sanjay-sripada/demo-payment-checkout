@@ -14,7 +14,8 @@ Modular monolith (single Node process, separate modules):
 | `merchant-api` | REST endpoints, rate limits, request validation |
 | `payments` | Checkout creation, payment state machine, idempotency, masking at initiate |
 | `mock-bank` | Seeded accounts, OTP generation, MPIN hash verification, balance debit |
-| `shared` | Types, Luhn/VPA validation, masking, log redaction |
+| `shared` | Types, Luhn/VPA validation, masking, log redaction, idempotency fingerprints, config |
+| `ai-intelligence` | Deterministic risk signals from sanitized metadata (no secrets, no auth decisions) |
 
 ```mermaid
 sequenceDiagram
@@ -47,7 +48,7 @@ CREATED → CHALLENGE_PENDING → SUCCESS | FAILED | EXPIRED
 - **Confirm**: only while `CHALLENGE_PENDING`; mock bank verifies OTP/MPIN, then checks balance.
 - **Expired**: lazy check on confirm (and on read) if past `challengeExpiresAt`.
 - **Lockout**: three failed auth attempts → `FAILED` with `LOCKED`.
-- **Idempotency**: duplicate `POST /api/payments` with same `Idempotency-Key` returns the same payment only when checkout and method match; reuse across a different checkout or method is rejected.
+- **Idempotency**: `Idempotency-Key` maps to `{ paymentId, fingerprint }`. The fingerprint is a SHA-256 hash of checkout id, method, and normalized instrument fields (PAN, expiry, VPA, etc.). **CVV, OTP, and MPIN are never included.** Reusing a key with a different fingerprint returns `409`.
 - **One active payment per checkout**: a new initiate cancels any in-flight challenge. Confirm is rejected if the checkout is already paid, so a second payment cannot debit the mock bank.
 - Successful confirm is replay-safe (returns original success).
 
@@ -63,7 +64,7 @@ CREATED → CHALLENGE_PENDING → SUCCESS | FAILED | EXPIRED
 
 1. User enters VPA (e.g. `demo@upi`).
 2. Backend validates VPA shape; stores masked VPA.
-3. Mock bank expects MPIN challenge (no OTP).
+3. Mock bank expects MPIN challenge (no OTP). UPI accounts store **scrypt** hashes with per-account salts (not reversible).
 4. User enters MPIN on a **simulated** screen.
 
 **Production distinction:** real UPI MPIN is entered in an authorized UPI app or NPCI-supported flow, not on a merchant checkout page. This demo collects MPIN only to illustrate the challenge/confirm pattern.
@@ -77,19 +78,24 @@ CREATED → CHALLENGE_PENDING → SUCCESS | FAILED | EXPIRED
 | Payment status, order id | Yes | — | Yes |
 | Full PAN, CVV | Transit only | Lookup key at challenge (demo) | Never |
 | OTP | Never | Short-lived for challenge | Demo inbox only |
-| MPIN | Never | Hash on UPI account | Never |
+| MPIN | Never | scrypt hash + salt on UPI account | Never |
+| Shipping street / phone (full) | Checkout record (server) | — | Public GET/PUT responses expose **summary only** (city, masked phone) |
 
 ## API contracts (summary)
 
 **POST /api/checkouts** — creates demo checkout; amount is always `249900` paise / INR.
 
-**PUT /api/checkouts/:id/shipping** — saves validated delivery address (name, phone, lines, city, state, PIN). Required before `POST /api/payments`. Address is stored on the checkout record (PII for fulfillment), separate from payment secrets.
+**PUT /api/checkouts/:id/shipping** — saves validated delivery address (name, phone, lines, city, state, PIN). Required before `POST /api/payments`. Full address stays on the server checkout record; API responses return `shippingReady` and `shippingSummary` only (no `line1` / full phone on public checkout payloads).
 
 **POST /api/payments** — body: `{ checkoutId, method, card? | upi? }`. Optional `amountPaise` is rejected if it does not match checkout (tamper test). Header: `Idempotency-Key` (min 8 chars).
 
 **POST /api/payments/:id/confirm** — body: `{ otp }` or `{ mpin }`. Generic failure messages for auth errors.
 
-**GET /api/demo/inbox?paymentId=`** — returns `{ demoOnly, warning, otp }` for card payments in challenge state.
+**GET /api/demo/inbox?paymentId=`** — returns `{ demoOnly, warning, otp }` while challenge is pending (requires `DEMO_MODE` not disabled). OTP is cleared after success, lockout, expiry, or challenge invalidation.
+
+**GET /api/payments/:id/intelligence`** — deterministic risk signals, recommended actions, and explanation from sanitized payment metadata. Does not authorize or decline payments and never receives PAN/CVV/OTP/MPIN.
+
+Payment initiate, confirm, and GET payment responses may include an `intelligence` object for the UI.
 
 ## Security decisions (demo scope)
 
@@ -97,7 +103,9 @@ CREATED → CHALLENGE_PENDING → SUCCESS | FAILED | EXPIRED
 - Secrets forwarded to mock bank on confirm/initiate path and not written to merchant maps.
 - Structured log redaction for known secret fields.
 - Rate limiting on initiate and confirm.
-- In-memory confirm lock to reduce double-submit races.
+- In-memory confirm lock (per payment and per checkout) to reduce double-submit races.
+- OTP generated with `crypto.randomInt`; demo inbox gated by `DEMO_MODE`.
+- CORS allowlist via `CORS_ORIGINS` (comma-separated; default `http://localhost:5173`).
 - Generic user-facing auth failure text.
 
 ## Mocked vs implemented

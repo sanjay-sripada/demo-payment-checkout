@@ -1,11 +1,16 @@
 import cors from "cors";
 import express from "express";
 import { apiRouter, errorHandler } from "./merchant-api/routes.js";
+import { corsOrigins } from "./shared/config.js";
 
 const app = express();
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3001;
 
-app.use(cors());
+app.use(
+  cors({
+    origin: corsOrigins(),
+  }),
+);
 app.use(express.json({ limit: "32kb" }));
 app.use("/api", apiRouter);
 app.use(errorHandler);

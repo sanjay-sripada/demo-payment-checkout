@@ -1,5 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import rateLimit from "express-rate-limit";
+import { intelligenceForPayment } from "../ai-intelligence/service.js";
+import { isDemoMode } from "../shared/config.js";
 import { redactForLog } from "../shared/redaction.js";
 import { parseInitiateInstrument } from "./parse-payment-body.js";
 import {
@@ -111,7 +113,10 @@ apiRouter.post("/payments", initiateLimiter, (req: Request, res: Response) => {
     res.status(result.status).json({ error: { code: result.code, message: result.message } });
     return;
   }
-  res.status(201).json({ payment: result.payment });
+  res.status(201).json({
+    payment: result.payment,
+    intelligence: intelligenceForPayment(result.payment.id),
+  });
 });
 
 apiRouter.post("/payments/:id/confirm", confirmLimiter, (req: Request, res: Response) => {
@@ -132,7 +137,10 @@ apiRouter.post("/payments/:id/confirm", confirmLimiter, (req: Request, res: Resp
     });
     return;
   }
-  res.json({ payment: result.payment });
+  res.json({
+    payment: result.payment,
+    intelligence: intelligenceForPayment(result.payment.id),
+  });
 });
 
 apiRouter.get("/payments/:id", (req: Request, res: Response) => {
@@ -141,10 +149,28 @@ apiRouter.get("/payments/:id", (req: Request, res: Response) => {
     res.status(404).json({ error: { code: "NOT_FOUND", message: "Payment not found" } });
     return;
   }
-  res.json({ payment });
+  res.json({
+    payment,
+    intelligence: intelligenceForPayment(payment.id),
+  });
+});
+
+apiRouter.get("/payments/:id/intelligence", (req: Request, res: Response) => {
+  const intel = intelligenceForPayment(paramId(req.params.id));
+  if (!intel) {
+    res.status(404).json({ error: { code: "NOT_FOUND", message: "Payment not found" } });
+    return;
+  }
+  res.json({ intelligence: intel });
 });
 
 apiRouter.get("/demo/inbox", (req: Request, res: Response) => {
+  if (!isDemoMode()) {
+    res.status(403).json({
+      error: { code: "FORBIDDEN", message: "Demo inbox is disabled outside demo mode" },
+    });
+    return;
+  }
   const paymentId = req.query.paymentId;
   if (typeof paymentId !== "string" || !paymentId) {
     res.status(400).json({ error: { code: "INVALID_REQUEST", message: "paymentId query required" } });

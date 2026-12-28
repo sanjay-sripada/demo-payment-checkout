@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { v4 as uuidv4 } from "uuid";
 import {
   CHALLENGE_TTL_MS,
@@ -6,12 +7,8 @@ import {
 } from "../shared/types.js";
 import type { PaymentMethod } from "../shared/payment-methods.js";
 import { usesOtpChallenge } from "../shared/payment-methods.js";
-import {
-  SEEDED_ACCOUNTS,
-  type BankAccount,
-  hashMpin,
-  providerAccountKey,
-} from "./accounts.js";
+import { verifyMpin } from "../shared/mpin.js";
+import { SEEDED_ACCOUNTS, type BankAccount, providerAccountKey } from "./accounts.js";
 import { normalizePan, normalizeVpa } from "../shared/validation.js";
 
 export type AuthFailureReason = "INVALID_SECRET" | "UNKNOWN_INSTRUMENT";
@@ -75,7 +72,7 @@ export class MockBankStore {
     const id = uuidv4();
     const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
     const type: ChallengeType = usesOtpChallenge(params.method) ? "OTP" : "MPIN";
-    const otp = type === "OTP" ? String(Math.floor(100000 + Math.random() * 900000)) : null;
+    const otp = type === "OTP" ? String(randomInt(100_000, 1_000_000)) : null;
 
     const challenge: BankChallenge = {
       id,
@@ -125,6 +122,7 @@ export class MockBankStore {
       return { ok: false, reason: "INVALID_SECRET", attempts: MAX_AUTH_ATTEMPTS };
     }
     if (challenge.expiresAt.getTime() < Date.now()) {
+      challenge.otp = null;
       return { ok: false, reason: "EXPIRED", attempts: challenge.attempts };
     }
     if (challenge.locked || challenge.attempts >= MAX_AUTH_ATTEMPTS) {
@@ -140,23 +138,26 @@ export class MockBankStore {
     if (challenge.type === "OTP" && challenge.otp) {
       authOk = challenge.otp === params.secret.trim();
     } else if (challenge.type === "MPIN" && account.type === "UPI") {
-      authOk = account.mpinHash === hashMpin(params.secret.trim());
+      authOk = verifyMpin(params.secret.trim(), account.mpinSaltHex, account.mpinHashHex);
     }
 
     if (!authOk) {
       challenge.attempts += 1;
       if (challenge.attempts >= MAX_AUTH_ATTEMPTS) {
         challenge.locked = true;
+        challenge.otp = null;
         return { ok: false, reason: "LOCKED", attempts: challenge.attempts };
       }
       return { ok: false, reason: "INVALID_SECRET", attempts: challenge.attempts };
     }
 
     if (account.balancePaise < challenge.amountPaise) {
+      challenge.otp = null;
       return { ok: false, reason: "INSUFFICIENT_FUNDS", attempts: challenge.attempts };
     }
 
     account.balancePaise -= challenge.amountPaise;
+    challenge.otp = null;
     return { ok: true };
   }
 
@@ -164,7 +165,13 @@ export class MockBankStore {
     const c = this.challenges.get(challengeId);
     if (c) {
       c.expiresAt = new Date(Date.now() - 1000);
+      c.otp = null;
     }
+  }
+
+  clearChallengeOtp(challengeId: string): void {
+    const c = this.challenges.get(challengeId);
+    if (c) c.otp = null;
   }
 
   invalidateChallenge(challengeId: string): void {

@@ -9,6 +9,9 @@ const SECRET_KEYS = new Set([
   "phone",
   "line1",
   "line2",
+  "fullName",
+  "pinCode",
+  "shippingAddress",
 ]);
 
 export function redactForLog(value: unknown): unknown {

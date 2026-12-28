@@ -290,6 +290,44 @@ describe("payment API", () => {
     expect(second.status).toBe(409);
   });
 
+  it("clears demo OTP after successful card payment", async () => {
+    const id = await checkoutReadyForPayment();
+    const init = await request(app)
+      .post("/api/payments")
+      .set("Idempotency-Key", "otp-clear-1")
+      .send({
+        checkoutId: id,
+        method: "CARD",
+        card: { pan: "4111111111111111", expiryMonth: "12", expiryYear: "30", cvv: "123" },
+      });
+    const inbox = await request(app).get(`/api/demo/inbox?paymentId=${init.body.payment.id}`);
+    const otp = inbox.body.otp;
+    await request(app).post(`/api/payments/${init.body.payment.id}/confirm`).send({ otp });
+    const after = await request(app).get(`/api/demo/inbox?paymentId=${init.body.payment.id}`);
+    expect(after.status).toBe(404);
+  });
+
+  it("allows only one successful debit under concurrent confirm", async () => {
+    const id = await checkoutReadyForPayment();
+    const init = await request(app)
+      .post("/api/payments")
+      .set("Idempotency-Key", "concurrent-upi-1")
+      .send({ checkoutId: id, method: "UPI", upi: { vpa: "demo@upi" } });
+    const paymentId = init.body.payment.id;
+    const [a, b] = await Promise.all([
+      request(app).post(`/api/payments/${paymentId}/confirm`).send({ mpin: "1234" }),
+      request(app).post(`/api/payments/${paymentId}/confirm`).send({ mpin: "1234" }),
+    ]);
+    const bodies = [a.body, b.body];
+    const success = bodies.filter((b) => b.payment?.status === "SUCCESS");
+    expect(success.length).toBeGreaterThanOrEqual(1);
+    if (success.length === 2) {
+      expect(success[0].payment.orderId).toBe(success[1].payment.orderId);
+    }
+    const checkout = merchantStore.checkouts.get(id);
+    expect(checkout?.status).toBe("PAID");
+  });
+
   it("does not return pan in payment response", async () => {
     const id = await checkoutReadyForPayment();
     const init = await request(app)

@@ -19,7 +19,10 @@ import {
   validateInitiateInstrument,
 } from "../shared/instrument.js";
 import { usesOtpChallenge } from "../shared/payment-methods.js";
+import { intelligenceForPayment } from "../ai-intelligence/service.js";
 import { DEMO_CATALOG_ITEMS } from "../shared/demo-catalog.js";
+import { paymentRequestFingerprint } from "../shared/idempotency.js";
+import { publicShippingSummary } from "../shared/shipping-public.js";
 import { MockBankError, mockBankStore } from "../mock-bank/store.js";
 import { merchantStore } from "./store.js";
 
@@ -64,7 +67,10 @@ export function publicCheckout(checkout: CheckoutRecord) {
     currency: checkout.currency,
     items: checkout.items,
     status: checkout.status,
-    shippingAddress: checkout.shippingAddress,
+    shippingReady: Boolean(checkout.shippingAddress),
+    shippingSummary: checkout.shippingAddress
+      ? publicShippingSummary(checkout.shippingAddress)
+      : null,
   };
 }
 
@@ -124,6 +130,9 @@ function refreshExpiry(p: PaymentRecord): void {
     p.status = "EXPIRED";
     p.failureCode = "EXPIRED";
     p.updatedAt = new Date().toISOString();
+    if (p.challengeId) {
+      mockBankStore.clearChallengeOtp(p.challengeId);
+    }
   }
 }
 
@@ -163,20 +172,18 @@ export function initiatePayment(params: {
   instrument: InitiateInstrument;
   idempotencyKey: string;
 }) {
-  const existingId = merchantStore.idempotencyIndex.get(params.idempotencyKey);
-  if (existingId) {
-    const existing = merchantStore.payments.get(existingId);
+  const fingerprint = paymentRequestFingerprint(params.checkoutId, params.instrument);
+  const existingRecord = merchantStore.idempotencyIndex.get(params.idempotencyKey);
+  if (existingRecord) {
+    const existing = merchantStore.payments.get(existingRecord.paymentId);
     if (existing) {
       refreshExpiry(existing);
-      if (
-        existing.checkoutId !== params.checkoutId ||
-        existing.method !== params.instrument.method
-      ) {
+      if (existingRecord.fingerprint !== fingerprint) {
         return {
           ok: false as const,
           status: 409,
           code: "INVALID_REQUEST" as FailureCode,
-          message: "Idempotency-Key was already used for a different payment",
+          message: "Idempotency-Key was already used with a different payment instrument",
         };
       }
       return { ok: true as const, payment: publicPayment(existing) };
@@ -259,14 +266,20 @@ export function initiatePayment(params: {
       payment.failureCode = "AUTH_FAILED";
       payment.updatedAt = new Date().toISOString();
       merchantStore.payments.set(paymentId, payment);
-      merchantStore.idempotencyIndex.set(params.idempotencyKey, paymentId);
+      merchantStore.idempotencyIndex.set(params.idempotencyKey, {
+        paymentId,
+        fingerprint,
+      });
       return { ok: true as const, payment: publicPayment(payment) };
     }
     throw e;
   }
 
   merchantStore.payments.set(paymentId, payment);
-  merchantStore.idempotencyIndex.set(params.idempotencyKey, paymentId);
+  merchantStore.idempotencyIndex.set(params.idempotencyKey, {
+    paymentId,
+    fingerprint,
+  });
   return { ok: true as const, payment: publicPayment(payment) };
 }
 
@@ -402,4 +415,4 @@ export function assertCheckoutAmountIntegrity(checkoutId: string, requestedAmoun
   return checkout.amountPaise === DEMO_ORDER_AMOUNT_PAISE;
 }
 
-export { publicPayment };
+export { publicPayment, intelligenceForPayment };

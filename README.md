@@ -40,7 +40,20 @@ Open [http://localhost:5173](http://localhost:5173). The Vite dev server proxies
 
 ```bash
 npm test
+npm run build
 ```
+
+## Environment (server)
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `PORT` | `3001` | Merchant API port |
+| `DEMO_MODE` | on | Set `false` to disable `GET /api/demo/inbox` |
+| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated browser origins |
+
+## Payment intelligence
+
+After initiating or fetching a payment, the API may return `intelligence`: deterministic risk signals and suggested next steps (explainable rules only). The UI shows this on the pay and verify steps. Intelligence never sees secrets and **cannot** approve or decline payments.
 
 ## Demo credentials
 
@@ -67,8 +80,11 @@ All payment methods are **live in the demo** (mock bank). **UPI** uses MPIN; eve
 - `PUT /api/checkouts/:id/shipping` — required before payment
 - `POST /api/payments` (requires `Idempotency-Key` header)
 - `POST /api/payments/:id/confirm`
-- `GET /api/payments/:id`
-- `GET /api/demo/inbox?paymentId=` — **demo only**, simulates SMS OTP delivery
+- `GET /api/payments/:id` — includes optional `intelligence`
+- `GET /api/payments/:id/intelligence`
+- `GET /api/demo/inbox?paymentId=` — **demo only** (`DEMO_MODE`), simulates SMS OTP delivery
+
+Public checkout responses include `shippingSummary` (masked) instead of full street address. Idempotency keys are bound to a **request fingerprint** (instrument + checkout); reusing a key with a different card or VPA returns `409`.
 
 See [DESIGN.md](DESIGN.md) for architecture and security notes.
 
@@ -77,6 +93,7 @@ See [DESIGN.md](DESIGN.md) for architecture and security notes.
 - `web/` — React checkout UI
 - `server/src/merchant-api/` — Express routes
 - `server/src/payments/` — orchestration and state machine
-- `server/src/mock-bank/` — mock authentication
+- `server/src/mock-bank/` — mock authentication (scrypt MPIN, `randomInt` OTP)
+- `server/src/ai-intelligence/` — sanitized transaction risk rules
 - `server/src/shared/` — types, validation, masking, redaction
 - `server/tests/` — backend tests
