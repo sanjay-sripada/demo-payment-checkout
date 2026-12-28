@@ -1,6 +1,5 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import rateLimit from "express-rate-limit";
-import { intelligenceForPayment } from "../ai-intelligence/service.js";
 import { isDemoMode } from "../shared/config.js";
 import { redactForLog } from "../shared/redaction.js";
 import { parseInitiateInstrument } from "./parse-payment-body.js";
@@ -113,10 +112,7 @@ apiRouter.post("/payments", initiateLimiter, (req: Request, res: Response) => {
     res.status(result.status).json({ error: { code: result.code, message: result.message } });
     return;
   }
-  res.status(201).json({
-    payment: result.payment,
-    intelligence: intelligenceForPayment(result.payment.id),
-  });
+  res.status(201).json({ payment: result.payment });
 });
 
 apiRouter.post("/payments/:id/confirm", confirmLimiter, (req: Request, res: Response) => {
@@ -137,10 +133,7 @@ apiRouter.post("/payments/:id/confirm", confirmLimiter, (req: Request, res: Resp
     });
     return;
   }
-  res.json({
-    payment: result.payment,
-    intelligence: intelligenceForPayment(result.payment.id),
-  });
+  res.json({ payment: result.payment });
 });
 
 apiRouter.get("/payments/:id", (req: Request, res: Response) => {
@@ -149,19 +142,7 @@ apiRouter.get("/payments/:id", (req: Request, res: Response) => {
     res.status(404).json({ error: { code: "NOT_FOUND", message: "Payment not found" } });
     return;
   }
-  res.json({
-    payment,
-    intelligence: intelligenceForPayment(payment.id),
-  });
-});
-
-apiRouter.get("/payments/:id/intelligence", (req: Request, res: Response) => {
-  const intel = intelligenceForPayment(paramId(req.params.id));
-  if (!intel) {
-    res.status(404).json({ error: { code: "NOT_FOUND", message: "Payment not found" } });
-    return;
-  }
-  res.json({ intelligence: intel });
+  res.json({ payment });
 });
 
 apiRouter.get("/demo/inbox", (req: Request, res: Response) => {

@@ -29,14 +29,6 @@ export interface Checkout {
   shippingSummary?: ShippingSummary | null;
 }
 
-export type PaymentIntelligence = {
-  riskLevel: "LOW" | "MEDIUM" | "ELEVATED";
-  signals: { code: string; message: string }[];
-  recommendedActions: string[];
-  explanation: string;
-  source: "deterministic" | "llm";
-};
-
 export async function saveShippingAddress(
   checkoutId: string,
   address: ShippingAddress,
@@ -113,8 +105,8 @@ export async function initiateAiPayPayment(params: {
   idempotencyKey: string;
   method: PaymentMethodId;
   body: Record<string, unknown>;
-}): Promise<{ payment: Payment; intelligence: PaymentIntelligence | null }> {
-  const data = await parseJson<{ payment: Payment; intelligence: PaymentIntelligence | null }>(
+}): Promise<Payment> {
+  const data = await parseJson<{ payment: Payment }>(
     await fetch("/api/payments", {
       method: "POST",
       headers: {
@@ -128,21 +120,21 @@ export async function initiateAiPayPayment(params: {
       }),
     }),
   );
-  return { payment: data.payment, intelligence: data.intelligence ?? null };
+  return data.payment;
 }
 
 export async function confirmPayment(
   paymentId: string,
   body: { otp?: string; mpin?: string },
-): Promise<{ payment: Payment; intelligence: PaymentIntelligence | null }> {
-  const data = await parseJson<{ payment: Payment; intelligence: PaymentIntelligence | null }>(
+): Promise<Payment> {
+  const data = await parseJson<{ payment: Payment }>(
     await fetch(`/api/payments/${paymentId}/confirm`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
   );
-  return { payment: data.payment, intelligence: data.intelligence ?? null };
+  return data.payment;
 }
 
 export async function fetchDemoOtp(paymentId: string): Promise<string | null> {

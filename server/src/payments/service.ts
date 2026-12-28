@@ -19,7 +19,6 @@ import {
   validateInitiateInstrument,
 } from "../shared/instrument.js";
 import { usesOtpChallenge } from "../shared/payment-methods.js";
-import { intelligenceForPayment } from "../ai-intelligence/service.js";
 import { DEMO_CATALOG_ITEMS } from "../shared/demo-catalog.js";
 import { paymentRequestFingerprint } from "../shared/idempotency.js";
 import { publicShippingSummary } from "../shared/shipping-public.js";
@@ -415,4 +414,4 @@ export function assertCheckoutAmountIntegrity(checkoutId: string, requestedAmoun
   return checkout.amountPaise === DEMO_ORDER_AMOUNT_PAISE;
 }
 
-export { publicPayment, intelligenceForPayment };
+export { publicPayment };

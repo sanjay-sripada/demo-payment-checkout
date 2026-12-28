@@ -9,10 +9,8 @@ import {
   saveShippingAddress,
   type Checkout,
   type Payment,
-  type PaymentIntelligence,
   type ShippingAddress,
 } from "./api";
-import { PaymentIntelligencePanel } from "./PaymentIntelligencePanel";
 import { productEmoji } from "./productVisuals";
 import { AI_PAY_METHODS, usesOtpChallenge, type CheckoutPayMethod } from "./paymentMethods";
 import {
@@ -65,7 +63,6 @@ export function App() {
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [method, setMethod] = useState<CheckoutPayMethod>("UPI");
   const [payment, setPayment] = useState<Payment | null>(null);
-  const [intelligence, setIntelligence] = useState<PaymentIntelligence | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [demoOtp, setDemoOtp] = useState<string | null>(null);
@@ -98,7 +95,6 @@ export function App() {
     setOtp("");
     setMpin("");
     setDemoOtp(null);
-    setIntelligence(null);
     setShipping({ ...DEMO_SHIPPING });
     setMethod("UPI");
     setAssistantOpen(false);
@@ -155,14 +151,13 @@ export function App() {
     setError(null);
     try {
       const idempotencyKey = newIdempotencyKey();
-      const { payment: p, intelligence: intel } = await initiateAiPayPayment({
+      const p = await initiateAiPayPayment({
         checkoutId: checkout.id,
         idempotencyKey,
         method,
         body: buildPaymentPayload(method, payForm),
       });
       setPayment(p);
-      setIntelligence(intel);
       if (p.status === "CHALLENGE_PENDING") {
         if (usesOtpChallenge(p.method)) await refreshOtp(p.id);
         setStep("challenge");
@@ -181,12 +176,11 @@ export function App() {
     setBusy(true);
     setError(null);
     try {
-      const { payment: updated, intelligence: intel } = await confirmPayment(
+      const updated = await confirmPayment(
         payment.id,
         payment.challenge?.type === "MPIN" ? { mpin } : { otp },
       );
       setPayment(updated);
-      setIntelligence(intel);
       setStep("result");
     } catch (e) {
       if (e instanceof ApiError) {
@@ -506,7 +500,6 @@ export function App() {
                   })}
                 </ul>
               </section>
-              <PaymentIntelligencePanel intelligence={intelligence} />
             </>
           )}
 
@@ -540,8 +533,6 @@ export function App() {
                   message={authErrorMessage(error, payment)}
                 />
               )}
-
-              <PaymentIntelligencePanel intelligence={intelligence} />
 
               {payment.challenge?.type === "OTP" && demoOtp && (
                 <div className="sms-inbox">

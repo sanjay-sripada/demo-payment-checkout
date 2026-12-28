@@ -51,10 +51,6 @@ npm run build
 | `DEMO_MODE` | on | Set `false` to disable `GET /api/demo/inbox` |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated browser origins |
 
-## Payment intelligence
-
-After initiating or fetching a payment, the API may return `intelligence`: deterministic risk signals and suggested next steps (explainable rules only). The UI shows this on the pay and verify steps. Intelligence never sees secrets and **cannot** approve or decline payments.
-
 ## Demo credentials
 
 All payment methods are **live in the demo** (mock bank). **UPI** uses MPIN; everything else uses a **6-digit OTP** from the demo inbox.
@@ -80,13 +76,12 @@ All payment methods are **live in the demo** (mock bank). **UPI** uses MPIN; eve
 - `PUT /api/checkouts/:id/shipping` — required before payment
 - `POST /api/payments` (requires `Idempotency-Key` header)
 - `POST /api/payments/:id/confirm`
-- `GET /api/payments/:id` — includes optional `intelligence`
-- `GET /api/payments/:id/intelligence`
+- `GET /api/payments/:id`
 - `GET /api/demo/inbox?paymentId=` — **demo only** (`DEMO_MODE`), simulates SMS OTP delivery
 
 Public checkout responses include `shippingSummary` (masked) instead of full street address. Idempotency keys are bound to a **request fingerprint** (instrument + checkout); reusing a key with a different card or VPA returns `409`.
 
-See **[DESIGN.md](DESIGN.md)** for full system design (boundaries, state machine, idempotency, concurrency, AI intelligence, code map). Use that doc for interviews or reviews; this README stays the runbook.
+See **[DESIGN.md](DESIGN.md)** for full system design (boundaries, state machine, idempotency, concurrency, code map). Use that doc for interviews or reviews; this README stays the runbook.
 
 ## Project layout
 
@@ -94,6 +89,5 @@ See **[DESIGN.md](DESIGN.md)** for full system design (boundaries, state machine
 - `server/src/merchant-api/` — Express routes
 - `server/src/payments/` — orchestration and state machine
 - `server/src/mock-bank/` — mock authentication (scrypt MPIN, `randomInt` OTP)
-- `server/src/ai-intelligence/` — sanitized transaction risk rules
 - `server/src/shared/` — types, validation, masking, redaction
 - `server/tests/` — backend tests

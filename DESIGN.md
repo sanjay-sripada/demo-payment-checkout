@@ -16,16 +16,13 @@ flowchart LR
   subgraph node ["Single Node process"]
     API["merchant-api / Express"]
     Pay["payments / orchestration"]
-    Intel["ai-intelligence / rules"]
     Bank["mock-bank / auth + ledger"]
     Shared["shared / validation, config"]
   end
   UI -->|"/api/* JSON"| API
   API --> Pay
-  API --> Intel
   Pay --> Bank
   Pay --> Shared
-  Intel --> Pay
   Bank --> Shared
 ```
 
@@ -33,7 +30,6 @@ flowchart LR
 |----------|-----------------|---------------|
 | Browser ↔ merchant API | Checkout id, masked instruments, challenge metadata, shipping **summary** | PAN, CVV, OTP, MPIN, full street address |
 | `payments` ↔ `mock-bank` | Method, instrument lookup key, amount, OTP/MPIN at confirm | Merchant never persists raw secrets |
-| `ai-intelligence` ↔ rest | Payment status, method, attempt counts, failure codes | Any secret or PAN; **no** approve/decline |
 
 There is no separate database, queue, or PSP SaaS: two in-memory maps (`MerchantStore`, `MockBankStore`) inside one process. That keeps the repo interview-sized while still separating **merchant orchestration** from **issuer/bank behavior** as you would in production.
 
@@ -48,7 +44,6 @@ Modular monolith (single Node process, separate modules):
 | `payments` | Checkout creation, payment state machine, idempotency, masking at initiate |
 | `mock-bank` | Seeded accounts, OTP generation, MPIN hash verification, balance debit |
 | `shared` | Types, Luhn/VPA validation, masking, log redaction, idempotency fingerprints, config |
-| `ai-intelligence` | Deterministic risk signals from sanitized metadata (no secrets, no auth decisions) |
 
 ```mermaid
 sequenceDiagram
@@ -126,9 +121,7 @@ CREATED → CHALLENGE_PENDING → SUCCESS | FAILED | EXPIRED
 
 **GET /api/demo/inbox?paymentId=`** — returns `{ demoOnly, warning, otp }` while challenge is pending (requires `DEMO_MODE` not disabled). OTP is cleared after success, lockout, expiry, or challenge invalidation.
 
-**GET /api/payments/:id/intelligence`** — deterministic risk signals, recommended actions, and explanation from sanitized payment metadata. Does not authorize or decline payments and never receives PAN/CVV/OTP/MPIN.
-
-Payment initiate, confirm, and GET payment responses may include an `intelligence` object for the UI.
+**GET /api/payments/:id`** — public payment view (masked instrument, challenge metadata).
 
 ## Reliability and concurrency
 
@@ -165,20 +158,6 @@ stateDiagram-v2
   }
 ```
 
-## AI Payment Intelligence
-
-**Purpose:** Explainable signals for operators and shoppers—not authorization.
-
-**Pipeline:**
-
-1. `intelligenceForPayment(paymentId)` reads **merchant store only** (status, method, auth attempts, sibling payment count).
-2. `analyzePaymentIntelligence()` applies fixed rules (`HIGH_TICKET`, `RETRY_ACTIVITY`, `FAILED_AUTH_ATTEMPTS`, etc.).
-3. API attaches `intelligence` to payment responses; UI renders `PaymentIntelligencePanel` (risk level, signals, recommended actions).
-
-**Explicit non-goals:** No LLM required in the default path; no outbound call with card/UPI secrets; intelligence output does not change payment state.
-
-Optional future: LLM only to paraphrase the deterministic `explanation` string, with the same sanitized input.
-
 ## Idempotency fingerprint (implementation)
 
 Implemented in `server/src/shared/idempotency.ts`:
@@ -201,10 +180,9 @@ This matches PSP practice: idempotency keys identify *the same payment attempt*,
 | Validation / masking | `server/src/shared/validation.ts`, `instrument.ts`, `masking.ts` |
 | Public shipping shape | `server/src/shared/shipping-public.ts` |
 | Env: CORS, demo mode | `server/src/shared/config.ts` |
-| Risk rules | `server/src/ai-intelligence/analyze.ts`, `service.ts` |
-| Checkout UI + intelligence panel | `web/src/App.tsx`, `PaymentIntelligencePanel.tsx`, `api.ts` |
+| Checkout UI | `web/src/App.tsx`, `api.ts`, `PaymentMethodFields.tsx` |
 
-Automated coverage: `server/tests/*.test.ts` (payments, idempotency, security, mpin, intelligence).
+Automated coverage: `server/tests/*.test.ts` (payments, idempotency, security, mpin).
 
 ## Security decisions (demo scope)
 
