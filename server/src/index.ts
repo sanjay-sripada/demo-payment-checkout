@@ -1,5 +1,6 @@
 import cors from "cors";
 import express from "express";
+import { createDocsRouter } from "./merchant-api/docs.js";
 import { apiRouter, errorHandler } from "./merchant-api/routes.js";
 import { corsOrigins } from "./shared/config.js";
 
@@ -12,6 +13,7 @@ app.use(
   }),
 );
 app.use(express.json({ limit: "32kb" }));
+app.use("/api", createDocsRouter());
 app.use("/api", apiRouter);
 app.use(errorHandler);
 

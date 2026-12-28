@@ -1,0 +1,518 @@
+openapi: 3.0.3
+info:
+  title: AI Pay Merchant API
+  description: |
+    Mock checkout API for Indigo Lane demo. Server owns cart total (₹2,499 / 249900 paise).
+    Synthetic credentials only.
+
+    **Idempotency:** `POST /payments` requires `Idempotency-Key` (min 8 chars). Same key + same
+    instrument fingerprint replays the payment; different instrument → `409`.
+
+    **Challenge TTL:** OTP/MPIN verification expires 5 minutes after initiate.
+  version: 1.0.0
+servers:
+  - url: /api
+    description: Same origin (Vite proxy on :5173 or direct on :3001)
+  - url: http://localhost:3001/api
+    description: Merchant API direct
+tags:
+  - name: Checkouts
+  - name: Payments
+  - name: Demo
+
+paths:
+  /checkouts:
+    post:
+      tags: [Checkouts]
+      summary: Create demo checkout
+      operationId: createCheckout
+      responses:
+        "201":
+          description: Checkout created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+
+  /checkouts/{id}:
+    get:
+      tags: [Checkouts]
+      summary: Get checkout (public fields only)
+      operationId: getCheckout
+      parameters:
+        - $ref: "#/components/parameters/CheckoutId"
+      responses:
+        "200":
+          description: Checkout
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /checkouts/{id}/shipping:
+    put:
+      tags: [Checkouts]
+      summary: Save shipping address
+      description: Required before initiating payment. Responses expose shipping summary only (no street).
+      operationId: setShipping
+      parameters:
+        - $ref: "#/components/parameters/CheckoutId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShippingAddressInput"
+      responses:
+        "200":
+          description: Address saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Checkout already paid
+
+  /payments:
+    post:
+      tags: [Payments]
+      summary: Initiate payment
+      operationId: initiatePayment
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InitiatePaymentRequest"
+            examples:
+              card:
+                summary: Card
+                value:
+                  checkoutId: "{checkout-uuid}"
+                  method: CARD
+                  card:
+                    pan: "4111111111111111"
+                    expiryMonth: "12"
+                    expiryYear: "30"
+                    cvv: "123"
+              upi:
+                summary: UPI
+                value:
+                  checkoutId: "{checkout-uuid}"
+                  method: UPI
+                  upi:
+                    vpa: demo@upi
+      responses:
+        "201":
+          description: Payment initiated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Idempotency conflict, checkout paid, etc.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /payments/{id}:
+    get:
+      tags: [Payments]
+      summary: Get payment
+      operationId: getPayment
+      parameters:
+        - $ref: "#/components/parameters/PaymentId"
+      responses:
+        "200":
+          description: Payment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /payments/{id}/confirm:
+    post:
+      tags: [Payments]
+      summary: Confirm payment (OTP or MPIN)
+      operationId: confirmPayment
+      parameters:
+        - $ref: "#/components/parameters/PaymentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/ConfirmOtp"
+                - $ref: "#/components/schemas/ConfirmMpin"
+      responses:
+        "200":
+          description: Success (or idempotent replay)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Invalid OTP/MPIN (may remain CHALLENGE_PENDING)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmErrorResponse"
+        "402":
+          description: Expired, insufficient funds, or locked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmErrorResponse"
+        "409":
+          description: Payment not confirmable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmErrorResponse"
+
+  /demo/inbox:
+    get:
+      tags: [Demo]
+      summary: Demo SMS OTP inbox
+      description: Only when `DEMO_MODE` is enabled and payment is `CHALLENGE_PENDING` with OTP challenge.
+      operationId: getDemoInbox
+      parameters:
+        - name: paymentId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Demo OTP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DemoInboxResponse"
+        "403":
+          description: Demo mode disabled
+        "404":
+          description: No OTP for payment
+
+components:
+  parameters:
+    CheckoutId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PaymentId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+      description: Stable key per payment attempt; bound to checkout + instrument fingerprint.
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: INVALID_REQUEST
+            message:
+              type: string
+
+    ConfirmErrorResponse:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          properties:
+            payment:
+              $ref: "#/components/schemas/Payment"
+
+    ShippingAddressInput:
+      type: object
+      required: [fullName, phone, line1, city, state, pinCode]
+      properties:
+        fullName:
+          type: string
+        phone:
+          type: string
+          description: Indian mobile 10 digits starting 6–9
+        line1:
+          type: string
+        line2:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        pinCode:
+          type: string
+          description: 6-digit PIN
+
+    ShippingSummary:
+      type: object
+      properties:
+        fullName:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        pinCode:
+          type: string
+        phoneMasked:
+          type: string
+          example: "••••3210"
+        hasLine2:
+          type: boolean
+
+    Checkout:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        amountPaise:
+          type: integer
+          example: 249900
+        currency:
+          type: string
+          example: INR
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckoutItem"
+        status:
+          type: string
+          enum: [OPEN, PAID]
+        shippingReady:
+          type: boolean
+        shippingSummary:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ShippingSummary"
+
+    CheckoutItem:
+      type: object
+      properties:
+        sku:
+          type: string
+        name:
+          type: string
+        quantity:
+          type: integer
+        unitPricePaise:
+          type: integer
+
+    CheckoutResponse:
+      type: object
+      properties:
+        checkout:
+          $ref: "#/components/schemas/Checkout"
+
+    PaymentMethod:
+      type: string
+      enum:
+        - CARD
+        - UPI
+        - WALLET
+        - NETBANKING
+        - EMI
+        - PAY_LATER
+        - AMAZON_PAY
+        - APPLE_PAY
+        - PAYPAL
+
+    InitiatePaymentRequest:
+      type: object
+      required: [checkoutId, method]
+      properties:
+        checkoutId:
+          type: string
+          format: uuid
+        method:
+          $ref: "#/components/schemas/PaymentMethod"
+        amountPaise:
+          type: integer
+          description: Optional tamper check; must match checkout if sent
+        card:
+          type: object
+          properties:
+            pan: { type: string }
+            expiryMonth: { type: string }
+            expiryYear: { type: string }
+            cvv: { type: string }
+        upi:
+          type: object
+          properties:
+            vpa: { type: string }
+        wallet:
+          type: object
+          properties:
+            mobile: { type: string }
+        netbanking:
+          type: object
+          properties:
+            bankCode: { type: string }
+        emi:
+          type: object
+          properties:
+            tenureMonths: { type: integer }
+        payLater:
+          type: object
+          properties:
+            provider: { type: string }
+        amazonPay:
+          type: object
+          properties:
+            loginId: { type: string }
+        applePay:
+          type: object
+          properties:
+            deviceId: { type: string }
+        paypal:
+          type: object
+          properties:
+            email: { type: string }
+
+    MaskedInstrument:
+      type: object
+      nullable: true
+      properties:
+        brand: { type: string }
+        last4: { type: string }
+        maskedVpa: { type: string }
+        displayLabel: { type: string }
+
+    Challenge:
+      type: object
+      nullable: true
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [OTP, MPIN]
+        expiresAt:
+          type: string
+          format: date-time
+        attemptsRemaining:
+          type: integer
+          minimum: 0
+          maximum: 3
+
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        checkoutId:
+          type: string
+          format: uuid
+        amountPaise:
+          type: integer
+        currency:
+          type: string
+        method:
+          $ref: "#/components/schemas/PaymentMethod"
+        status:
+          type: string
+          enum: [CREATED, CHALLENGE_PENDING, SUCCESS, FAILED, EXPIRED]
+        maskedInstrument:
+          $ref: "#/components/schemas/MaskedInstrument"
+        challenge:
+          $ref: "#/components/schemas/Challenge"
+        failureCode:
+          type: string
+          nullable: true
+        orderId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    PaymentResponse:
+      type: object
+      properties:
+        payment:
+          $ref: "#/components/schemas/Payment"
+
+    ConfirmOtp:
+      type: object
+      required: [otp]
+      properties:
+        otp:
+          type: string
+          example: "123456"
+
+    ConfirmMpin:
+      type: object
+      required: [mpin]
+      properties:
+        mpin:
+          type: string
+          example: "1234"
+
+    DemoInboxResponse:
+      type: object
+      properties:
+        demoOnly:
+          type: boolean
+        warning:
+          type: string
+        otp:
+          type: string
+          nullable: true

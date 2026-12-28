@@ -24,17 +24,27 @@ npm install
 
 ## Run
 
-In two terminals:
+**Both API + web must run.** If you only start `dev:web`, Vite logs `http proxy error: /api/checkouts` / `ECONNREFUSED` because nothing listens on port `3001`.
+
+**Easiest — one terminal:**
 
 ```bash
-npm run dev:server
+npm install
+npm run dev
 ```
 
+Starts the merchant API (`3001`) and checkout UI (`5173`) together.
+
+**Or two terminals:**
+
 ```bash
-npm run dev:web
+npm run dev:server   # port 3001 — start this first
+npm run dev:web      # port 5173
 ```
 
 Open [http://localhost:5173](http://localhost:5173). The Vite dev server proxies `/api` to the merchant API on port `3001`.
+
+**API docs (Swagger UI):** [http://localhost:3001/api/docs](http://localhost:3001/api/docs) — also [http://localhost:5173/api/docs](http://localhost:5173/api/docs) via the dev proxy. Machine-readable spec: `GET /api/openapi.json` or `/api/openapi.yaml` (`server/src/merchant-api/openapi.yaml`).
 
 ## Test
 

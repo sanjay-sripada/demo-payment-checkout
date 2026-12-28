@@ -109,6 +109,11 @@ CREATED → CHALLENGE_PENDING → SUCCESS | FAILED | EXPIRED
 | MPIN | Never | scrypt hash + salt on UPI account | Never |
 | Shipping street / phone (full) | Checkout record (server) | — | Public GET/PUT responses expose **summary only** (city, masked phone) |
 
+## API documentation
+
+- **Swagger UI:** `/api/docs` (OpenAPI 3.0, try-it-out enabled)
+- **Spec files:** `/api/openapi.json`, `/api/openapi.yaml` — source of truth in `server/src/merchant-api/openapi.yaml`
+
 ## API contracts (summary)
 
 **POST /api/checkouts** — creates demo checkout; amount is always `249900` paise / INR.
