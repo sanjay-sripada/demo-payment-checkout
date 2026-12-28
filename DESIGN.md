@@ -1,6 +1,6 @@
 # Design: Mock Payment Checkout
 
-The demo brands the payment layer as **AI Pay** (merchant storefront remains “Demo Store”). AI Pay is the logical PSP/orchestration surface in the UI; the mock bank still handles OTP/MPIN behind it.
+The demo brands the payment layer as **AI Pay** (merchant storefront is **Indigo Lane**). AI Pay is the logical PSP/orchestration surface in the UI; the mock bank still handles OTP/MPIN behind it.
 
 All listed methods (UPI, cards, wallet, net banking, EMI, pay later, Amazon Pay, Apple Pay, PayPal) initiate a real **mock-bank challenge** in this demo. **UPI** uses MPIN; every other method uses a demo **OTP** from the inbox API.
 

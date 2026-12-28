@@ -261,7 +261,7 @@ export function App() {
             AI
           </div>
           <div>
-            <h1>Demo Store</h1>
+            <h1>Indigo Lane</h1>
             <p>
               Payments powered by <strong>AI Pay</strong>
             </p>
@@ -600,7 +600,7 @@ export function App() {
       </div>
 
       <footer className="site-footer">
-        <span>Demo checkout · Interview exercise</span>
+        <span>Indigo Lane · Interview exercise</span>
         <span>AI Pay hybrid assistant · No real payments</span>
       </footer>
         </div>
