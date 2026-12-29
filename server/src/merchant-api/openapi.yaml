@@ -9,6 +9,10 @@ info:
     instrument fingerprint replays the payment; different instrument → `409`.
 
     **Challenge TTL:** OTP/MPIN verification expires 5 minutes after initiate.
+
+    **Merchant auth:** When the server has `MERCHANT_API_KEY` set, all routes below require
+    `Authorization: Bearer <key>` or `X-Merchant-Api-Key: <key>`. OpenAPI/Swagger UI paths
+    (`/openapi.json`, `/docs`) stay public. If `MERCHANT_API_KEY` is unset, auth is off (tests/local default).
   version: 1.0.0
 servers:
   - url: /api
@@ -19,6 +23,9 @@ tags:
   - name: Checkouts
   - name: Payments
   - name: Demo
+
+security:
+  - MerchantBearer: []
 
 paths:
   /checkouts:
@@ -214,6 +221,17 @@ paths:
           description: No OTP for payment
 
 components:
+  securitySchemes:
+    MerchantBearer:
+      type: http
+      scheme: bearer
+      description: Same value as server env MERCHANT_API_KEY
+    MerchantApiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-Merchant-Api-Key
+      description: Alternative to Bearer; same value as MERCHANT_API_KEY
+
   parameters:
     CheckoutId:
       name: id

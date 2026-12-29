@@ -198,6 +198,7 @@ Automated coverage: `server/tests/*.test.ts` (payments, idempotency, security, m
 - In-memory confirm lock (per payment and per checkout) to reduce double-submit races.
 - OTP generated with `crypto.randomInt`; demo inbox gated by `DEMO_MODE`.
 - CORS allowlist via `CORS_ORIGINS` (comma-separated; default `http://localhost:5173`).
+- Optional **merchant API auth** (`MERCHANT_API_KEY`): Bearer or `X-Merchant-Api-Key` middleware on business routes; OpenAPI/Swagger paths exempt; unset = disabled for local/tests.
 - Generic user-facing auth failure text.
 
 ## Mocked vs implemented

@@ -36,7 +36,7 @@ export async function saveShippingAddress(
   const data = await parseJson<{ checkout: Checkout }>(
     await fetch(`/api/checkouts/${encodeURIComponent(checkoutId)}/shipping`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: merchantApiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(address),
     }),
   );
@@ -84,6 +84,16 @@ export class ApiError extends Error {
   }
 }
 
+const merchantApiKey = import.meta.env.VITE_MERCHANT_API_KEY?.trim() ?? "";
+
+function merchantApiHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  if (merchantApiKey) {
+    headers.Authorization = `Bearer ${merchantApiKey}`;
+  }
+  return headers;
+}
+
 async function parseJson<T>(res: Response): Promise<T> {
   const data = await res.json();
   if (!res.ok) {
@@ -95,14 +105,16 @@ async function parseJson<T>(res: Response): Promise<T> {
 
 export async function fetchPayment(paymentId: string): Promise<Payment> {
   const data = await parseJson<{ payment: Payment }>(
-    await fetch(`/api/payments/${encodeURIComponent(paymentId)}`),
+    await fetch(`/api/payments/${encodeURIComponent(paymentId)}`, {
+      headers: merchantApiHeaders(),
+    }),
   );
   return data.payment;
 }
 
 export async function createCheckout(): Promise<Checkout> {
   const data = await parseJson<{ checkout: Checkout }>(
-    await fetch("/api/checkouts", { method: "POST" }),
+    await fetch("/api/checkouts", { method: "POST", headers: merchantApiHeaders() }),
   );
   return data.checkout;
 }
@@ -116,10 +128,10 @@ export async function initiateAiPayPayment(params: {
   const data = await parseJson<{ payment: Payment }>(
     await fetch("/api/payments", {
       method: "POST",
-      headers: {
+      headers: merchantApiHeaders({
         "Content-Type": "application/json",
         "Idempotency-Key": params.idempotencyKey,
-      },
+      }),
       body: JSON.stringify({
         checkoutId: params.checkoutId,
         method: params.method,
@@ -137,7 +149,7 @@ export async function confirmPayment(
   const data = await parseJson<{ payment: Payment }>(
     await fetch(`/api/payments/${paymentId}/confirm`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: merchantApiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(body),
     }),
   );
@@ -145,7 +157,9 @@ export async function confirmPayment(
 }
 
 export async function fetchDemoOtp(paymentId: string): Promise<string | null> {
-  const res = await fetch(`/api/demo/inbox?paymentId=${encodeURIComponent(paymentId)}`);
+  const res = await fetch(`/api/demo/inbox?paymentId=${encodeURIComponent(paymentId)}`, {
+    headers: merchantApiHeaders(),
+  });
   if (!res.ok) return null;
   const data = (await res.json()) as { otp: string | null };
   return data.otp;
