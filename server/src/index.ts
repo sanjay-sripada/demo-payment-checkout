@@ -1,8 +1,9 @@
 import cors from "cors";
 import express from "express";
+import { merchantApiAuthMiddleware } from "./merchant-api/auth.js";
 import { createDocsRouter } from "./merchant-api/docs.js";
 import { apiRouter, errorHandler } from "./merchant-api/routes.js";
-import { corsOrigins } from "./shared/config.js";
+import { corsOrigins, merchantApiKey } from "./shared/config.js";
 
 const app = express();
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3001;
@@ -13,6 +14,7 @@ app.use(
   }),
 );
 app.use(express.json({ limit: "32kb" }));
+app.use("/api", merchantApiAuthMiddleware);
 app.use("/api", createDocsRouter());
 app.use("/api", apiRouter);
 app.use(errorHandler);
@@ -20,6 +22,9 @@ app.use(errorHandler);
 if (!process.env.VITEST) {
   app.listen(PORT, () => {
     console.log(`Merchant API listening on http://localhost:${PORT}`);
+    if (merchantApiKey()) {
+      console.log("Merchant API auth: enabled (Bearer / X-Merchant-Api-Key)");
+    }
   });
 }
 

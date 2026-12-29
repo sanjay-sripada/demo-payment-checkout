@@ -58,6 +58,8 @@ npm run build
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `PORT` | `3001` | Merchant API port |
+| `MERCHANT_API_KEY` | *(unset)* | If set, all `/api/*` routes (except `/docs`, `/openapi.*`) require `Authorization: Bearer <key>` or `X-Merchant-Api-Key` |
+| `VITE_MERCHANT_API_KEY` | *(unset)* | Same value as `MERCHANT_API_KEY` for the checkout UI (create `web/.env.local`) |
 | `DEMO_MODE` | on | Set `false` to disable `GET /api/demo/inbox` |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated browser origins |
 
