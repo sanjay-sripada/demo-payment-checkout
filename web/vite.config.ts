@@ -1,5 +1,9 @@
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const proxy = {
   "/api": {
@@ -9,6 +13,7 @@ const proxy = {
 };
 
 export default defineConfig({
+  envDir: repoRoot,
   plugins: [react()],
   server: {
     port: 5173,
